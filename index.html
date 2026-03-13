@@ -1,0 +1,701 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Albatross Experiment — AI Fabric Cluster Planner</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700&family=IBM+Plex+Mono:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+:root {
+  --green: #6abf20;
+  --green-dim: rgba(106,191,32,0.12);
+  --green-glow: rgba(106,191,32,0.25);
+  --blue: #38bdf8;
+  --blue-dim: rgba(56,189,248,0.12);
+  --orange: #f97316;
+  --orange-dim: rgba(249,115,22,0.12);
+  --purple: #a78bfa;
+  --purple-dim: rgba(167,139,250,0.12);
+  --bg: #07080c;
+  --surface: #0e1018;
+  --surface2: #161822;
+  --surface3: #1e2030;
+  --border: rgba(255,255,255,0.06);
+  --border-hl: rgba(255,255,255,0.12);
+  --t1: #eef0f6;
+  --t2: #8b90a5;
+  --t3: #4a4e62;
+  --danger: #ef4444;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--t1);min-height:100vh;-webkit-font-smoothing:antialiased}
+.mono{font-family:'IBM Plex Mono',monospace}
+
+/* ─ LAYOUT ─ */
+.app{display:grid;grid-template-columns:380px 1fr;min-height:100vh}
+.sidebar{background:var(--surface);border-right:1px solid var(--border);overflow-y:auto;padding:0 0 40px}
+.main{overflow-y:auto;padding:40px}
+
+/* ─ SIDEBAR ─ */
+.sidebar-header{padding:28px 24px 20px;border-bottom:1px solid var(--border)}
+.logo-row{display:flex;gap:8px;align-items:center;margin-bottom:8px}
+.logo-chip{font-size:9px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;padding:3px 8px;border-radius:3px}
+.chip-alb{background:linear-gradient(135deg,var(--green-dim),var(--purple-dim));color:var(--t1);letter-spacing:2px}
+.sidebar-title{font-size:20px;font-weight:700;letter-spacing:-0.5px}
+.sidebar-sub{font-size:12px;color:var(--t2);margin-top:2px}
+
+.step{border-bottom:1px solid var(--border)}
+.step-header{display:flex;align-items:center;gap:10px;padding:16px 24px;cursor:pointer;user-select:none;transition:background 0.2s}
+.step-header:hover{background:rgba(255,255,255,0.02)}
+.step-num{width:26px;height:26px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;border:2px solid var(--t3);color:var(--t3);flex-shrink:0;transition:all 0.3s}
+.step-num.active{border-color:var(--green);color:var(--green);box-shadow:0 0 10px var(--green-glow)}
+.step-num.done{border-color:var(--green);background:var(--green);color:#000}
+.step-label{font-size:13px;font-weight:600;color:var(--t2);transition:color 0.2s}
+.step-label.active{color:var(--t1)}
+.step-selected{margin-left:auto;font-family:'IBM Plex Mono',monospace;font-size:11px;color:var(--green);font-weight:500}
+.step-body{padding:0 24px 20px;display:none}
+.step-body.open{display:block}
+
+/* ─ OPTION CARDS ─ */
+.opt-grid{display:flex;flex-direction:column;gap:6px}
+.opt{background:var(--surface2);border:1.5px solid transparent;border-radius:8px;padding:12px 14px;cursor:pointer;transition:all 0.2s;position:relative}
+.opt:hover{border-color:var(--border-hl);background:var(--surface3)}
+.opt.sel{border-color:var(--green);background:var(--green-dim)}
+.opt.sel-blue{border-color:var(--blue);background:var(--blue-dim)}
+.opt.sel-orange{border-color:var(--orange);background:var(--orange-dim)}
+.opt.sel-purple{border-color:var(--purple);background:var(--purple-dim)}
+.opt-name{font-size:14px;font-weight:600;display:flex;align-items:center;gap:6px}
+.opt-sub{font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--t2);margin-top:3px;line-height:1.6}
+.opt-sub b{color:var(--t1);font-weight:500}
+/* vendor pills removed */
+
+/* ─ NODE CONFIG SLIDER ─ */
+.config-row{display:flex;align-items:center;justify-content:space-between;padding:10px 14px;background:var(--surface2);border-radius:8px;margin-top:8px}
+.config-row label{font-size:12px;font-weight:500;color:var(--t2)}
+.config-row select{background:var(--surface3);border:1px solid var(--border);color:var(--t1);font-family:'IBM Plex Mono',monospace;font-size:13px;padding:4px 8px;border-radius:4px;outline:none}
+
+/* ─ MAIN AREA ─ */
+.main-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;color:var(--t3);text-align:center}
+.main-empty .icon{font-size:48px;margin-bottom:16px;opacity:0.3}
+.main-empty p{font-size:14px;max-width:320px;line-height:1.6}
+
+/* ─ RESULTS ─ */
+.results{animation:fadeUp 0.5s ease-out}
+@keyframes fadeUp{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:translateY(0)}}
+
+.cluster-hero{background:linear-gradient(135deg,var(--surface2),var(--surface));border:1px solid var(--border);border-radius:16px;padding:36px;margin-bottom:32px;position:relative;overflow:hidden}
+.cluster-hero::before{content:'';position:absolute;top:-50%;right:-20%;width:60%;height:200%;background:radial-gradient(ellipse,var(--green-dim),transparent 70%);pointer-events:none}
+.hero-label{font-size:10px;font-weight:700;letter-spacing:2.5px;text-transform:uppercase;color:var(--t3);margin-bottom:12px;position:relative}
+.hero-number{font-family:'IBM Plex Mono',monospace;font-size:56px;font-weight:700;color:var(--green);line-height:1;position:relative}
+.hero-unit{font-size:18px;color:var(--t2);font-weight:400;margin-left:6px}
+.hero-breakdown{margin-top:16px;display:flex;gap:32px;position:relative}
+.hero-stat{text-align:left}
+.hero-stat-val{font-family:'IBM Plex Mono',monospace;font-size:22px;font-weight:600}
+.hero-stat-label{font-size:10px;font-weight:500;color:var(--t3);letter-spacing:1px;text-transform:uppercase;margin-top:2px}
+
+/* ─ PORT MATH ─ */
+.port-math{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:32px}
+.pm-card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:20px;border-top:3px solid}
+.pm-card.c-leaf{border-top-color:var(--blue)}
+.pm-card.c-spine{border-top-color:var(--orange)}
+.pm-card.c-ss{border-top-color:var(--purple)}
+.pm-card.c-gpu{border-top-color:var(--green)}
+.pm-title{font-size:11px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;margin-bottom:10px}
+.pm-row{display:flex;justify-content:space-between;align-items:baseline;padding:4px 0;border-bottom:1px solid rgba(255,255,255,0.03)}
+.pm-row:last-child{border:none}
+.pm-key{font-size:12px;color:var(--t2)}
+.pm-val{font-family:'IBM Plex Mono',monospace;font-size:12px;font-weight:500}
+
+/* ─ CONNECTIVITY DIAGRAM ─ */
+.diagram-section{margin-bottom:32px}
+.diagram-label{font-size:11px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:var(--t3);margin-bottom:12px}
+.diagram-box{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:28px;overflow-x:auto}
+.diagram-box svg{display:block;margin:0 auto}
+
+/* ─ BOM ─ */
+.bom-section{margin-bottom:32px}
+.bom-table{width:100%;border-collapse:collapse;font-size:13px}
+.bom-table th{text-align:left;font-size:10px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;color:var(--t3);padding:8px 12px;border-bottom:1px solid var(--border)}
+.bom-table td{padding:10px 12px;border-bottom:1px solid rgba(255,255,255,0.03)}
+.bom-table tr:last-child td{border:none}
+.bom-table .bom-name{font-weight:600}
+.bom-table .bom-mono{font-family:'IBM Plex Mono',monospace;font-size:12px}
+.bom-total{font-weight:700;color:var(--green)}
+
+/* ─ LEGEND ─ */
+.legend{display:flex;gap:20px;justify-content:center;margin-top:14px;flex-wrap:wrap}
+.legend-i{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--t2)}
+.legend-d{width:10px;height:10px;border-radius:3px}
+
+/* ─ SCALE INDICATOR ─ */
+.scale-bar{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:32px}
+.scale-item{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:16px;text-align:center}
+.scale-tier{font-size:10px;font-weight:700;letter-spacing:2px;text-transform:uppercase;margin-bottom:8px}
+.scale-val{font-family:'IBM Plex Mono',monospace;font-size:28px;font-weight:700;line-height:1}
+.scale-desc{font-size:10px;color:var(--t3);margin-top:6px;line-height:1.4}
+
+/* ─ RESPONSIVE ─ */
+@media(max-width:960px){
+  .app{grid-template-columns:1fr;grid-template-rows:auto 1fr}
+  .sidebar{max-height:50vh}
+  .port-math{grid-template-columns:1fr}
+  .hero-number{font-size:40px}
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <!-- ═══ SIDEBAR ═══ -->
+  <div class="sidebar">
+    <div class="sidebar-header">
+      <div class="logo-row">
+        <span class="logo-chip chip-alb">Albatross Experiment</span>
+      </div>
+      <div class="sidebar-title">AI Fabric Planner</div>
+      <div class="sidebar-sub">Select hardware step-by-step to design your GPU cluster</div>
+    </div>
+    <div id="steps"></div>
+  </div>
+
+  <!-- ═══ MAIN ═══ -->
+  <div class="main" id="mainArea">
+    <div class="main-empty" id="emptyState">
+      <div class="icon">◆</div>
+      <p>Select a GPU platform from the sidebar to begin designing your AI fabric cluster</p>
+    </div>
+    <div class="results" id="results" style="display:none"></div>
+  </div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════
+// DATA — real specs from datasheets
+// ═══════════════════════════════════════════════
+const GPUS = [
+  { id:'h100', name:'HGX H100', arch:'Hopper', mem:'80GB HBM3', bw:'3.35 TB/s', tdp:'700W', gpus:8, ru:4, nics:8, nicSpeed:400, nvlink:'NVLink 4 · 900 GB/s' },
+  { id:'h200', name:'HGX H200', arch:'Hopper', mem:'141GB HBM3e', bw:'4.8 TB/s', tdp:'700W', gpus:8, ru:4, nics:8, nicSpeed:400, nvlink:'NVLink 4 · 900 GB/s' },
+  { id:'b200', name:'HGX B200', arch:'Blackwell', mem:'180GB HBM3e', bw:'8 TB/s', tdp:'1000W', gpus:8, ru:4, nics:8, nicSpeed:400, nvlink:'NVLink 5 · 1.8 TB/s' },
+  { id:'b300', name:'HGX B300', arch:'Blackwell Ultra', mem:'288GB HBM3e', bw:'12 TB/s', tdp:'1200W', gpus:8, ru:4, nics:8, nicSpeed:400, nvlink:'NVLink 5 · 1.8 TB/s' },
+];
+
+const LEAFS = [
+  { id:'sn5400',   name:'SN5400',  ports:64, speed:400, tp:'25.6 Tb/s',  asic:'Spectrum-4', ru:2 },
+  { id:'sn5600',   name:'SN5600',  ports:64, speed:800, tp:'51.2 Tb/s',  asic:'Spectrum-4', ru:2 },
+  { id:'sn5610',   name:'SN5610',  ports:64, speed:800, tp:'51.2 Tb/s',  asic:'Spectrum-4', ru:2 },
+];
+
+const SPINES = [
+  { id:'sn5400s',  name:'SN5400', ports:64, speed:400, tp:'25.6 Tb/s',  asic:'Spectrum-4', ru:2 },
+  { id:'sn5600s',  name:'SN5600', ports:64, speed:800, tp:'51.2 Tb/s',  asic:'Spectrum-4', ru:2 },
+  { id:'sn5610s',  name:'SN5610', ports:64, speed:800, tp:'51.2 Tb/s',  asic:'Spectrum-4', ru:2 },
+];
+
+const SUPERSPINES = [
+  { id:'ptx12008', name:'PTX12008', ports:432, speed:800, tp:'345.6 Tb/s', asic:'Express 5', ru:22, slots:8, ppc:54, desc:'8 slots × 54×800GE LC' },
+  { id:'ptx12012', name:'PTX12012', ports:648, speed:800, tp:'518.4 Tb/s', asic:'Express 5', ru:32, slots:12, ppc:54, desc:'12 slots × 54×800GE LC' },
+  { id:'sn5600ss', name:'SN5600',   ports:64,  speed:800, tp:'51.2 Tb/s',  asic:'Spectrum-4', ru:2,  slots:null, ppc:null, desc:'Single 2U switch' },
+];
+
+// ═══════════════════════════════════════════════
+// STATE
+// ═══════════════════════════════════════════════
+let sel = { gpu:null, leaf:null, spine:null, ss:null, nodesPerRack:8 };
+
+// ═══════════════════════════════════════════════
+// PORT MATH ENGINE — the core logic
+// ═══════════════════════════════════════════════
+function compute() {
+  const g = GPUS.find(x=>x.id===sel.gpu);
+  const l = LEAFS.find(x=>x.id===sel.leaf);
+  const s = sel.spine ? SPINES.find(x=>x.id===sel.spine) : null;
+  const ss = sel.ss ? SUPERSPINES.find(x=>x.id===sel.ss) : null;
+  if (!g || !l) return null;
+
+  const rails = g.nics; // 8 rails = 8 NICs per node = 8 leaf switches per rack
+  const nPerRack = sel.nodesPerRack;
+
+  // LEAF: Each leaf serves ONE rail for the rack.
+  // Downlink ports needed = nodesPerRack (one port per node's NIC on that rail)
+  // If leaf speed > nic speed, we can use breakout (e.g., 800G leaf with 400G NICs → 2:1 breakout)
+  const breakoutRatio = Math.floor(l.speed / g.nicSpeed);
+  const leafDownPhysical = Math.ceil(nPerRack / breakoutRatio); // physical ports used for downlinks
+  const leafUpPhysical = l.ports - leafDownPhysical; // remaining ports = uplinks to spine
+  const leafsPerRack = rails;
+
+  // Without spine: just one rack
+  if (!s) {
+    return {
+      g, l, s:null, ss:null, rails, nPerRack, breakoutRatio,
+      leafDownPhysical, leafUpPhysical, leafsPerRack,
+      maxRacksPerPod:1, maxPods:1,
+      maxRacks:1, maxNodes:nPerRack, maxGpus:nPerRack*g.gpus,
+      spineDownPorts:0, spineUpPorts:0,
+      totalLeafs:rails, totalSpines:0, totalSS:0,
+      tier:1
+    };
+  }
+
+  // SPINE: Each spine serves ONE rail across all racks in a POD.
+  // Spine ports connect to leaf uplinks (1 leaf per rack per rail → 1 port per rack)
+  // If spine speed > leaf uplink speed, breakout applies
+  const slBreakout = Math.floor(s.speed / l.speed); // spine-to-leaf breakout
+  const spinePortsPerLeaf = 1; // each leaf connects to spine via 1 logical link
+  const spinePhysicalPerRack = Math.ceil(spinePortsPerLeaf / slBreakout);
+
+  let spineDownPorts, spineUpPorts;
+  if (!ss) {
+    // 2-tier: ALL spine ports face down to leafs
+    spineDownPorts = s.ports;
+    spineUpPorts = 0;
+  } else {
+    // 3-tier: split spine ports — half down, half up
+    spineDownPorts = Math.floor(s.ports / 2);
+    spineUpPorts = s.ports - spineDownPorts;
+  }
+
+  // Max racks per POD = spine downlink ports (each connects to one leaf = one rack on that rail)
+  const maxRacksPerPod = spineDownPorts;
+  const spinesPerPod = rails; // one spine per rail
+
+  // SUPER-SPINE
+  let maxPods = 1;
+  let totalSS = 0;
+  if (ss) {
+    // Each super-spine serves one rail across PODs.
+    // SS connects to spine uplink ports. One spine per POD per rail → one link per POD.
+    // Max PODs = SS ports available per rail
+    // We dedicate one SS per rail
+    const ssPortsPerPod = Math.ceil(spineUpPorts / 1); // links from one spine to SS = spineUpPorts
+    // But SS ports are shared across all PODs' spines on that rail:
+    // Actually: each POD's spine on rail R sends spineUpPorts links to the SS on rail R
+    // So max PODs = floor(SS.ports / spineUpPorts)
+    maxPods = Math.floor(ss.ports / spineUpPorts);
+    totalSS = rails; // one SS per rail
+  }
+
+  const maxRacks = maxRacksPerPod * maxPods;
+  const maxNodes = maxRacks * nPerRack;
+  const maxGpus = maxNodes * g.gpus;
+  const totalLeafs = maxRacks * rails;
+  const totalSpines = maxPods * spinesPerPod;
+  const tier = ss ? 3 : 2;
+
+  return {
+    g, l, s, ss, rails, nPerRack, breakoutRatio,
+    leafDownPhysical, leafUpPhysical, leafsPerRack,
+    maxRacksPerPod, maxPods,
+    maxRacks, maxNodes, maxGpus,
+    spineDownPorts, spineUpPorts,
+    totalLeafs, totalSpines, totalSS,
+    tier, spinesPerPod, slBreakout
+  };
+}
+
+// ═══════════════════════════════════════════════
+// RENDER SIDEBAR
+// ═══════════════════════════════════════════════
+function renderSidebar() {
+  const steps = document.getElementById('steps');
+  const g = GPUS.find(x=>x.id===sel.gpu);
+  const l = LEAFS.find(x=>x.id===sel.leaf);
+  const s = SPINES.find(x=>x.id===sel.spine);
+  const ss = SUPERSPINES.find(x=>x.id===sel.ss);
+
+  const currentStep = !sel.gpu ? 1 : !sel.leaf ? 2 : !sel.spine ? 3 : 4;
+
+  let html = '';
+
+  // ── STEP 1: GPU ──
+  const s1State = sel.gpu ? 'done' : currentStep===1 ? 'active' : '';
+  html += `<div class="step">
+    <div class="step-header" onclick="toggleStep(1)">
+      <div class="step-num ${s1State}">1</div>
+      <span class="step-label ${currentStep<=1?'active':''}">GPU Platform</span>
+      ${g ? `<span class="step-selected">${g.name}</span>` : ''}
+    </div>
+    <div class="step-body ${currentStep===1||!sel.gpu?'open':''}">
+      <div class="opt-grid">${GPUS.map(x=>`
+        <div class="opt ${sel.gpu===x.id?'sel':''}" onclick="pick('gpu','${x.id}')">
+          <div class="opt-name">${x.name} <span style="font-size:10px;color:var(--green);font-weight:400">${x.arch}</span></div>
+          <div class="opt-sub">${x.gpus} GPUs · <b>${x.mem}</b> · ${x.bw} BW · ${x.tdp}<br>${x.nvlink}<br>${x.nics} NICs × ${x.nicSpeed}GbE (${x.nics} rails) · ${x.ru}U per node</div>
+        </div>`).join('')}
+      </div>
+      <div class="config-row">
+        <label>Nodes per rack</label>
+        <select onchange="sel.nodesPerRack=+this.value;renderAll()">
+          ${[4,6,8,10,12].map(n=>`<option value="${n}" ${sel.nodesPerRack===n?'selected':''}>${n}</option>`).join('')}
+        </select>
+      </div>
+    </div>
+  </div>`;
+
+  // ── STEP 2: LEAF ──
+  const s2State = sel.leaf ? 'done' : currentStep===2 ? 'active' : '';
+  const leafNote = g ? `<div style="font-size:10px;color:var(--t3);padding:6px 0">Each node has <b style="color:var(--t1)">${g.nics} NICs × ${g.nicSpeed}GbE</b> — you need ${g.nics} leaf switches per rack (one per rail)</div>` : '';
+  html += `<div class="step">
+    <div class="step-header" onclick="toggleStep(2)">
+      <div class="step-num ${s2State}">2</div>
+      <span class="step-label ${currentStep===2?'active':''}">Leaf Switch (ToR)</span>
+      ${l ? `<span class="step-selected">${l.name}</span>` : ''}
+    </div>
+    <div class="step-body ${currentStep===2?'open':''}" ${!sel.gpu?'style="opacity:0.3;pointer-events:none"':''}>
+      ${leafNote}
+      <div class="opt-grid">${LEAFS.map(x=>{
+        const br = g ? Math.floor(x.speed/g.nicSpeed) : 1;
+        const dpUsed = g ? Math.ceil(sel.nodesPerRack/br) : '?';
+        const upLeft = g ? x.ports - dpUsed : '?';
+        return `<div class="opt ${sel.leaf===x.id?'sel-blue':''}" onclick="pick('leaf','${x.id}')">
+          <div class="opt-name">${x.name} </div>
+          <div class="opt-sub"><b>${x.ports}×${x.speed}GbE</b> · ${x.tp} · ${x.asic} · ${x.ru}U${g?`<br>↓ <b>${dpUsed}</b> ports to GPUs (${br>1?br+':1 breakout · ':''}${sel.nodesPerRack} nodes) · ↑ <b>${upLeft}</b> ports to spine`:''}</div>
+        </div>`;}).join('')}
+      </div>
+    </div>
+  </div>`;
+
+  // ── STEP 3: SPINE ──
+  const s3State = sel.spine ? 'done' : currentStep===3 ? 'active' : '';
+  const spineNote = l ? `<div style="font-size:10px;color:var(--t3);padding:6px 0">Each spine connects to <b style="color:var(--t1)">one leaf per rack</b> on its rail — spine radix determines your POD size</div>` : '';
+  html += `<div class="step">
+    <div class="step-header" onclick="toggleStep(3)">
+      <div class="step-num ${s3State}">3</div>
+      <span class="step-label ${currentStep===3?'active':''}">Spine Switch</span>
+      ${s ? `<span class="step-selected">${s.name}</span>` : ''}
+    </div>
+    <div class="step-body ${currentStep===3?'open':''}" ${!sel.leaf?'style="opacity:0.3;pointer-events:none"':''}>
+      ${spineNote}
+      <div class="opt-grid">${SPINES.map(x=>{
+        const maxR = x.ports;
+        return `<div class="opt ${sel.spine===x.id?'sel-orange':''}" onclick="pick('spine','${x.id}')">
+          <div class="opt-name">${x.name} </div>
+          <div class="opt-sub"><b>${x.ports}×${x.speed}GbE</b> · ${x.tp} · ${x.asic} · ${x.ru}U<br>2-Tier max: <b>${maxR} racks</b> per rail → <b>${(maxR*sel.nodesPerRack*8).toLocaleString()} GPUs</b></div>
+        </div>`;}).join('')}
+      </div>
+    </div>
+  </div>`;
+
+  // ── STEP 4: SUPER-SPINE ──
+  const s4State = sel.ss ? 'done' : currentStep===4 ? 'active' : '';
+  const ssNote = s ? `<div style="font-size:10px;color:var(--t3);padding:6px 0">Optional: scale beyond one POD by adding a super-spine tier. Spine uplinks connect to super-spine.</div>` : '';
+  html += `<div class="step">
+    <div class="step-header" onclick="toggleStep(4)">
+      <div class="step-num ${s4State}">4</div>
+      <span class="step-label ${currentStep===4?'active':''}">Super-Spine <span style="font-size:10px;color:var(--t3);font-weight:400">(optional)</span></span>
+      ${ss ? `<span class="step-selected">${ss.name}</span>` : ''}
+    </div>
+    <div class="step-body ${currentStep===4?'open':''}" ${!sel.spine?'style="opacity:0.3;pointer-events:none"':''}>
+      ${ssNote}
+      <div class="opt-grid">
+        <div class="opt ${!sel.ss?'':''}}" style="border:1px dashed var(--t3);text-align:center;color:var(--t3);font-size:12px;padding:10px" onclick="pick('ss',null)">
+          No super-spine (2-tier Clos)
+        </div>
+        ${SUPERSPINES.map(x=>{
+          const spUp = s ? Math.floor(s.ports/2) : 32;
+          const mPods = Math.floor(x.ports/spUp);
+          const mRPod = s ? Math.floor(s.ports/2) : 32;
+          const mGPU = g ? mPods*mRPod*sel.nodesPerRack*g.gpus : '?';
+          return `<div class="opt ${sel.ss===x.id?'sel-purple':''}" onclick="pick('ss','${x.id}')">
+            <div class="opt-name">${x.name} </div>
+            <div class="opt-sub"><b>${x.ports}×${x.speed}GbE</b> · ${x.tp} · ${x.asic} · ${x.ru}U${x.desc?' · '+x.desc:''}<br>3-Tier: <b>${mPods} PODs</b> × ${mRPod} racks → <b>${typeof mGPU==='number'?mGPU.toLocaleString():mGPU} GPUs</b> max</div>
+          </div>`;}).join('')}
+      </div>
+    </div>
+  </div>`;
+
+  steps.innerHTML = html;
+}
+
+function toggleStep(n) {
+  // Auto-open logic — clicking a step header toggles it
+  const bodies = document.querySelectorAll('.step-body');
+  const idx = n - 1;
+  if (bodies[idx]) bodies[idx].classList.toggle('open');
+}
+
+function pick(key, val) {
+  sel[key] = val;
+  // Reset downstream selections when upstream changes
+  if (key==='gpu') { /* keep leaf/spine/ss */ }
+  if (key==='leaf') { /* keep spine/ss */ }
+  if (key==='spine') { /* keep ss */ }
+  renderAll();
+}
+
+// ═══════════════════════════════════════════════
+// RENDER MAIN RESULTS
+// ═══════════════════════════════════════════════
+function renderMain() {
+  const r = compute();
+  const empty = document.getElementById('emptyState');
+  const res = document.getElementById('results');
+
+  if (!r || !r.s) {
+    // Show if at least GPU+Leaf selected but no spine yet
+    if (r && !r.s && sel.gpu && sel.leaf) {
+      empty.style.display='none'; res.style.display='block';
+      res.innerHTML = `<div class="cluster-hero">
+        <div class="hero-label">Single Rack — Select a spine to scale</div>
+        <div class="hero-number">${(r.nPerRack * r.g.gpus).toLocaleString()}<span class="hero-unit">GPUs</span></div>
+        <div class="hero-breakdown">
+          <div class="hero-stat"><div class="hero-stat-val">1</div><div class="hero-stat-label">Rack</div></div>
+          <div class="hero-stat"><div class="hero-stat-val">${r.nPerRack}</div><div class="hero-stat-label">Nodes</div></div>
+          <div class="hero-stat"><div class="hero-stat-val">${r.rails}</div><div class="hero-stat-label">Leaf Switches</div></div>
+          <div class="hero-stat"><div class="hero-stat-val">${r.g.nics}×${r.g.nicSpeed}GbE</div><div class="hero-stat-label">Per Node NICs</div></div>
+        </div>
+      </div>
+      <div style="text-align:center;color:var(--t3);padding:40px;font-size:14px">Select a <b style="color:var(--orange)">spine switch</b> in step 3 to see multi-rack cluster capacity and connectivity diagrams</div>`;
+      return;
+    }
+    empty.style.display='flex'; res.style.display='none'; return;
+  }
+
+  empty.style.display='none'; res.style.display='block';
+  let html = '';
+
+  // ── HERO ──
+  html += `<div class="cluster-hero">
+    <div class="hero-label">Maximum GPU Cluster — ${r.tier}-Tier ${r.tier===3?'Leaf → Spine → Super-Spine':'Leaf → Spine'} Clos</div>
+    <div class="hero-number">${r.maxGpus.toLocaleString()}<span class="hero-unit">GPUs</span></div>
+    <div class="hero-breakdown">
+      <div class="hero-stat"><div class="hero-stat-val">${r.maxRacks.toLocaleString()}</div><div class="hero-stat-label">Racks</div></div>
+      <div class="hero-stat"><div class="hero-stat-val">${r.maxNodes.toLocaleString()}</div><div class="hero-stat-label">${r.g.name} Nodes</div></div>
+      <div class="hero-stat"><div class="hero-stat-val">${r.maxPods}</div><div class="hero-stat-label">${r.tier===3?'PODs':'POD'}</div></div>
+      <div class="hero-stat"><div class="hero-stat-val">${r.maxRacksPerPod}</div><div class="hero-stat-label">Racks / POD</div></div>
+      <div class="hero-stat"><div class="hero-stat-val">${r.rails}</div><div class="hero-stat-label">Rails</div></div>
+    </div>
+  </div>`;
+
+  // ── SCALE TIERS ──
+  html += `<div class="scale-bar">
+    <div class="scale-item">
+      <div class="scale-tier" style="color:var(--blue)">Per Rack</div>
+      <div class="scale-val" style="color:var(--blue)">${(r.nPerRack*r.g.gpus).toLocaleString()}</div>
+      <div class="scale-desc">GPUs<br>${r.nPerRack} nodes × ${r.g.gpus} GPUs<br>${r.leafsPerRack} leaf switches</div>
+    </div>
+    <div class="scale-item">
+      <div class="scale-tier" style="color:var(--orange)">Per POD (${r.maxRacksPerPod} racks)</div>
+      <div class="scale-val" style="color:var(--orange)">${(r.maxRacksPerPod*r.nPerRack*r.g.gpus).toLocaleString()}</div>
+      <div class="scale-desc">GPUs<br>${r.rails} spines (1/rail)<br>${(r.maxRacksPerPod*r.leafsPerRack).toLocaleString()} leafs</div>
+    </div>
+    <div class="scale-item">
+      <div class="scale-tier" style="color:${r.tier===3?'var(--purple)':'var(--t3)'}">${r.tier===3?`Full Cluster (${r.maxPods} PODs)`:'Full Cluster (1 POD)'}</div>
+      <div class="scale-val" style="color:${r.tier===3?'var(--purple)':'var(--orange)'}">${r.maxGpus.toLocaleString()}</div>
+      <div class="scale-desc">GPUs<br>${r.tier===3?r.totalSS+' super-spines (1/rail)':'No super-spine'}<br>${r.totalSpines} total spines · ${r.totalLeafs.toLocaleString()} total leafs</div>
+    </div>
+  </div>`;
+
+  // ── PORT MATH ──
+  html += `<div class="diagram-label">Port Allocation & Wiring Math</div>
+  <div class="port-math">
+    <div class="pm-card c-gpu">
+      <div class="pm-title" style="color:var(--green)">GPU Node — ${r.g.name}</div>
+      <div class="pm-row"><span class="pm-key">GPUs per node</span><span class="pm-val">${r.g.gpus}</span></div>
+      <div class="pm-row"><span class="pm-key">NICs per node</span><span class="pm-val">${r.g.nics} × ${r.g.nicSpeed}GbE</span></div>
+      <div class="pm-row"><span class="pm-key">Rails</span><span class="pm-val">${r.rails} (1 NIC → 1 leaf per rail)</span></div>
+      <div class="pm-row"><span class="pm-key">Nodes per rack</span><span class="pm-val">${r.nPerRack}</span></div>
+      <div class="pm-row"><span class="pm-key">Form factor</span><span class="pm-val">${r.g.ru}U per node</span></div>
+    </div>
+    <div class="pm-card c-leaf">
+      <div class="pm-title" style="color:var(--blue)">Leaf — ${r.l.name} (per rack, per rail)</div>
+      <div class="pm-row"><span class="pm-key">Total ports</span><span class="pm-val">${r.l.ports} × ${r.l.speed}GbE</span></div>
+      <div class="pm-row"><span class="pm-key">Breakout ratio</span><span class="pm-val">${r.breakoutRatio}:1 (${r.l.speed}G → ${r.g.nicSpeed}G)</span></div>
+      <div class="pm-row"><span class="pm-key">↓ Downlink ports used</span><span class="pm-val">${r.leafDownPhysical} physical (→ ${r.nPerRack} nodes)</span></div>
+      <div class="pm-row"><span class="pm-key">↑ Uplink ports to spine</span><span class="pm-val">${r.leafUpPhysical}</span></div>
+      <div class="pm-row"><span class="pm-key">Leafs per rack</span><span class="pm-val">${r.leafsPerRack} (one per rail)</span></div>
+    </div>
+    <div class="pm-card c-spine">
+      <div class="pm-title" style="color:var(--orange)">Spine — ${r.s.name} (per rail)</div>
+      <div class="pm-row"><span class="pm-key">Total ports</span><span class="pm-val">${r.s.ports} × ${r.s.speed}GbE</span></div>
+      <div class="pm-row"><span class="pm-key">↓ Downlink ports (to leafs)</span><span class="pm-val">${r.spineDownPorts} → ${r.spineDownPorts} racks max</span></div>
+      <div class="pm-row"><span class="pm-key">↑ Uplink ports (to SS)</span><span class="pm-val">${r.spineUpPorts||'N/A — all ports face leafs'}</span></div>
+      <div class="pm-row"><span class="pm-key">Spines per POD</span><span class="pm-val">${r.rails} (one per rail)</span></div>
+      <div class="pm-row"><span class="pm-key">Racks per POD</span><span class="pm-val">${r.maxRacksPerPod}</span></div>
+    </div>
+    ${r.ss ? `<div class="pm-card c-ss">
+      <div class="pm-title" style="color:var(--purple)">Super-Spine — ${r.ss.name} (per rail)</div>
+      <div class="pm-row"><span class="pm-key">Total ports</span><span class="pm-val">${r.ss.ports} × ${r.ss.speed}GbE</span></div>
+      <div class="pm-row"><span class="pm-key">Ports per POD's spine</span><span class="pm-val">${r.spineUpPorts} links consumed</span></div>
+      <div class="pm-row"><span class="pm-key">Max PODs</span><span class="pm-val">${r.maxPods} (${r.ss.ports} ÷ ${r.spineUpPorts})</span></div>
+      <div class="pm-row"><span class="pm-key">Super-spines needed</span><span class="pm-val">${r.totalSS} (one per rail)</span></div>
+      ${r.ss.slots?`<div class="pm-row"><span class="pm-key">Line cards</span><span class="pm-val">${r.ss.slots} slots × ${r.ss.ppc} ports each</span></div>`:''}
+    </div>` : ''}
+  </div>`;
+
+  // ── CONNECTIVITY DIAGRAM ──
+  html += `<div class="diagram-section">
+    <div class="diagram-label">Connectivity Diagram — Rail-Optimized Topology</div>
+    <div class="diagram-box" id="topoSvg"></div>
+    <div class="legend">
+      ${r.tier===3?'<div class="legend-i"><div class="legend-d" style="background:var(--purple)"></div>Super-Spine ('+r.ss.name+')</div>':''}
+      <div class="legend-i"><div class="legend-d" style="background:var(--orange)"></div>Spine (${r.s.name})</div>
+      <div class="legend-i"><div class="legend-d" style="background:var(--blue)"></div>Leaf (${r.l.name})</div>
+      <div class="legend-i"><div class="legend-d" style="background:var(--green)"></div>GPU Node (${r.g.name})</div>
+    </div>
+  </div>`;
+
+  // ── BOM ──
+  html += `<div class="bom-section">
+    <div class="diagram-label">Bill of Materials — Full Cluster</div>
+    <table class="bom-table"><thead><tr>
+      <th>Component</th><th>Model</th><th>Role</th><th>Quantity</th><th>Unit</th>
+    </tr></thead><tbody>
+      <tr><td class="bom-name">${r.g.name}</td><td class="bom-mono">${r.g.gpus}×GPU, ${r.g.mem}</td><td>GPU Node</td><td class="bom-mono">${r.maxNodes.toLocaleString()}</td><td>${r.g.ru}U each</td></tr>
+      <tr><td class="bom-name">${r.l.name}</td><td class="bom-mono">${r.l.ports}×${r.l.speed}GbE</td><td>Leaf (ToR)</td><td class="bom-mono">${r.totalLeafs.toLocaleString()}</td><td>${r.l.ru}U each</td></tr>
+      <tr><td class="bom-name">${r.s.name}</td><td class="bom-mono">${r.s.ports}×${r.s.speed}GbE</td><td>Spine</td><td class="bom-mono">${r.totalSpines}</td><td>${r.s.ru}U each</td></tr>
+      ${r.ss?`<tr><td class="bom-name">${r.ss.name}</td><td class="bom-mono">${r.ss.ports}×${r.ss.speed}GbE</td><td>Super-Spine</td><td class="bom-mono">${r.totalSS}</td><td>${r.ss.ru}U each</td></tr>`:''}
+      <tr style="background:rgba(106,191,32,0.04)"><td class="bom-total" colspan="3">Total GPUs</td><td class="bom-mono bom-total">${r.maxGpus.toLocaleString()}</td><td class="bom-total">${r.g.name}</td></tr>
+    </tbody></table>
+  </div>`;
+
+  res.innerHTML = html;
+
+  // Draw SVG after DOM insert
+  drawDiagram(r);
+}
+
+// ═══════════════════════════════════════════════
+// DRAW SVG TOPOLOGY
+// ═══════════════════════════════════════════════
+function drawDiagram(r) {
+  const box = document.getElementById('topoSvg');
+  if (!box) return;
+
+  const dRacks = Math.min(r.maxRacksPerPod, 6);
+  const dPods = r.tier===3 ? Math.min(r.maxPods, 3) : 1;
+  const dRails = Math.min(r.rails, 4);
+  const dNodes = Math.min(r.nPerRack, 3);
+  const is3 = r.tier===3;
+
+  const podW = dRacks * 140 + 60;
+  const W = Math.max(900, dPods * (podW + 40) + 80);
+  const H = is3 ? 680 : 540;
+  const ssY = 50;
+  const spY = is3 ? 200 : 60;
+  const lfY = is3 ? 370 : 240;
+  const gpY = is3 ? 530 : 410;
+
+  const rc = ['#6abf20','#38bdf8','#f97316','#a78bfa'];
+  const rcDim = ['rgba(106,191,32,0.15)','rgba(56,189,248,0.15)','rgba(249,115,22,0.15)','rgba(167,139,250,0.15)'];
+
+  let svg = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" xmlns="http://www.w3.org/2000/svg" style="font-family:'DM Sans',sans-serif">`;
+
+  // Per-pod
+  const podPositions = [];
+  for (let p = 0; p < dPods; p++) {
+    const px = 40 + p * (podW + 40);
+    podPositions.push(px);
+
+    // Pod boundary
+    svg += `<rect x="${px}" y="${spY-35}" width="${podW}" height="${gpY+60-spY+35}" rx="10" fill="rgba(255,255,255,0.01)" stroke="rgba(255,255,255,0.04)" stroke-dasharray="6,4"/>`;
+    svg += `<text x="${px+podW/2}" y="${spY-20}" text-anchor="middle" fill="var(--t3)" font-size="9" font-weight="700" letter-spacing="2">${dPods>1?'POD '+(p+1):'SPINE POD'} — ${r.maxRacksPerPod} RACKS</text>`;
+
+    // Spines for this pod
+    const spSpacing = (podW - 40) / (dRails + 1);
+    const podSpines = [];
+    for (let rl = 0; rl < dRails; rl++) {
+      const sx = px + 20 + spSpacing * (rl + 1);
+      podSpines.push({ x:sx, y:spY, rail:rl });
+    }
+
+    // Racks in this pod
+    const rkSpacing = (podW - 20) / dRacks;
+    const podRacks = [];
+    for (let rk = 0; rk < dRacks; rk++) {
+      const cx = px + 10 + rkSpacing * rk + rkSpacing / 2;
+      const leafs = [], nodes = [];
+      for (let rl = 0; rl < dRails; rl++) leafs.push({ x: cx - (dRails-1)*12 + rl*24, y: lfY, rail: rl });
+      for (let n = 0; n < dNodes; n++) nodes.push({ x: cx - (dNodes-1)*18 + n*36, y: gpY });
+      podRacks.push({ cx, leafs, nodes });
+    }
+
+    // Spine → Leaf links
+    podRacks.forEach(rk => rk.leafs.forEach(lf => {
+      podSpines.forEach(sp => {
+        if (sp.rail === lf.rail)
+          svg += `<line x1="${sp.x}" y1="${sp.y+14}" x2="${lf.x}" y2="${lf.y-10}" stroke="${rcDim[sp.rail]}" stroke-width="1.2"/>`;
+      });
+    }));
+
+    // Leaf → GPU links
+    podRacks.forEach(rk => rk.nodes.forEach(nd => {
+      rk.leafs.forEach(lf => {
+        svg += `<line x1="${lf.x}" y1="${lf.y+10}" x2="${nd.x}" y2="${nd.y-14}" stroke="rgba(106,191,32,0.08)" stroke-width="0.7"/>`;
+      });
+    }));
+
+    // Draw spines
+    podSpines.forEach((sp, i) => {
+      svg += `<rect x="${sp.x-18}" y="${sp.y-12}" width="36" height="24" rx="5" fill="#161822" stroke="${rc[sp.rail]}" stroke-width="1.5"/>`;
+      svg += `<text x="${sp.x}" y="${sp.y+1}" text-anchor="middle" fill="${rc[sp.rail]}" font-size="7" font-weight="700">${r.s.name}</text>`;
+      svg += `<text x="${sp.x}" y="${sp.y+9}" text-anchor="middle" fill="${rc[sp.rail]}" font-size="5.5" opacity="0.7">R${i}</text>`;
+    });
+
+    // Draw racks
+    const rkW = dRails * 24 + 30;
+    podRacks.forEach((rk, ri) => {
+      svg += `<rect x="${rk.cx-rkW/2}" y="${lfY-20}" width="${rkW}" height="${gpY+38-lfY+20}" rx="6" fill="none" stroke="rgba(255,255,255,0.035)" stroke-width="1"/>`;
+      svg += `<text x="${rk.cx}" y="${gpY+50}" text-anchor="middle" fill="var(--t3)" font-size="7" font-weight="600" letter-spacing="0.5">Rack ${ri+1}</text>`;
+
+      rk.leafs.forEach((lf, li) => {
+        svg += `<rect x="${lf.x-9}" y="${lf.y-9}" width="18" height="18" rx="3" fill="#161822" stroke="var(--blue)" stroke-width="1.3"/>`;
+        svg += `<text x="${lf.x}" y="${lf.y+3}" text-anchor="middle" fill="var(--blue)" font-size="6" font-weight="600">L${li}</text>`;
+      });
+
+      rk.nodes.forEach(nd => {
+        svg += `<rect x="${nd.x-14}" y="${nd.y-12}" width="28" height="24" rx="4" fill="rgba(106,191,32,0.06)" stroke="var(--green)" stroke-width="1"/>`;
+        for (let gg = 0; gg < 4; gg++) {
+          svg += `<rect x="${nd.x-9+gg*5}" y="${nd.y-6}" width="4" height="4" rx="1" fill="var(--green)" opacity="0.5"/>`;
+          svg += `<rect x="${nd.x-9+gg*5}" y="${nd.y+1}" width="4" height="4" rx="1" fill="var(--green)" opacity="0.5"/>`;
+        }
+      });
+    });
+
+    // Super-spine links
+    if (is3) {
+      podSpines.forEach(sp => {
+        // Find the matching SS
+        const ssX = 40 + (W-80) / (dRails+1) * (sp.rail+1);
+        svg += `<line x1="${ssX}" y1="${ssY+18}" x2="${sp.x}" y2="${sp.y-14}" stroke="rgba(167,139,250,0.15)" stroke-width="1.5"/>`;
+      });
+    }
+  }
+
+  // Draw super-spines
+  if (is3) {
+    const ssSpacing = (W - 80) / (dRails + 1);
+    for (let rl = 0; rl < dRails; rl++) {
+      const sx = 40 + ssSpacing * (rl + 1);
+      svg += `<rect x="${sx-32}" y="${ssY-14}" width="64" height="28" rx="6" fill="#161822" stroke="var(--purple)" stroke-width="2"/>`;
+      svg += `<text x="${sx}" y="${ssY+1}" text-anchor="middle" fill="var(--purple)" font-size="8" font-weight="700">${r.ss.name}</text>`;
+      svg += `<text x="${sx}" y="${ssY+10}" text-anchor="middle" fill="var(--purple)" font-size="5.5" opacity="0.6">Rail ${rl} · ${r.ss.ports}p</text>`;
+    }
+    svg += `<text x="16" y="${ssY+4}" fill="var(--purple)" font-size="8" font-weight="700" transform="rotate(-90,16,${ssY+4})">SUPER-SPINE</text>`;
+  }
+
+  // Tier labels
+  svg += `<text x="16" y="${spY+4}" fill="var(--orange)" font-size="8" font-weight="700" transform="rotate(-90,16,${spY+4})">SPINE</text>`;
+  svg += `<text x="16" y="${lfY+4}" fill="var(--blue)" font-size="8" font-weight="700" transform="rotate(-90,16,${lfY+4})">LEAF</text>`;
+  svg += `<text x="16" y="${gpY+4}" fill="var(--green)" font-size="8" font-weight="700" transform="rotate(-90,16,${gpY+4})">GPU</text>`;
+
+  // Note
+  const showing = [];
+  if (r.maxRacksPerPod > dRacks) showing.push(`${dRacks}/${r.maxRacksPerPod} racks`);
+  if (r.maxPods > dPods && is3) showing.push(`${dPods}/${r.maxPods} PODs`);
+  if (r.rails > dRails) showing.push(`${dRails}/${r.rails} rails`);
+  if (showing.length) svg += `<text x="${W-16}" y="20" text-anchor="end" fill="var(--t3)" font-size="8" font-style="italic">Showing ${showing.join(', ')}</text>`;
+
+  svg += '</svg>';
+  box.innerHTML = svg;
+}
+
+// ═══════════════════════════════════════════════
+// RENDER ALL
+// ═══════════════════════════════════════════════
+function renderAll() {
+  renderSidebar();
+  renderMain();
+}
+
+renderAll();
+</script>
+</body>
+</html>
